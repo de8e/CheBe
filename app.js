@@ -307,14 +307,65 @@ $('#glist').addEventListener('click',e=>{const o=e.target.closest('[data-open]')
 $('#confY').onclick=()=>{if(pendingDel){const wasOpen=G&&G.rec.id===pendingDel;if(wasOpen){G=null;runTok++}delGame(pendingDel);if(wasOpen)openLatest()}$('#confS').classList.remove('on')};
 $('#confN').onclick=()=>$('#confS').classList.remove('on');
 
-/* paste sheet */
-function openPaste(){$('#pasteS').classList.add('on');$('#pgnErr').textContent='';const t=$('#pgnIn');t.value='';setTimeout(()=>t.focus(),50)}
-function tryLoad(txt){try{loadText(txt);$('#pasteS').classList.remove('on');return true}catch(e){$('#pgnErr').textContent=e.message;return false}}
+/* paste sheet: PGN text, a chess.com / Lichess game link, or a pick from the player's recent games */
+const pMsg=(t,info)=>{const e=$('#pgnErr');e.textContent=t;e.classList.toggle('info',!!info)};
+function openPaste(){$('#pasteS').classList.add('on');pMsg('');const t=$('#pgnIn');t.value='';if(!$('#recU').value)$('#recU').value=S.user||'';setTimeout(()=>t.focus(),50)}
+function tryLoad(txt){try{loadText(txt);$('#pasteS').classList.remove('on');return true}catch(e){pMsg(e.message);return false}}
+async function getJ(u,o={}){const ac=new AbortController(),t=setTimeout(()=>ac.abort(),15000);
+ try{const r=await fetch(u,{signal:ac.signal,...o});if(r.status===404)return null;if(!r.ok)throw new Error('HTTP '+r.status);return o.text?await r.text():await r.json()}
+ catch(e){if(!navigator.onLine)throw new Error('You are offline. Connect to the internet to load a game from a link.');throw e}finally{clearTimeout(t)}}
+const looksPgn=t=>/\[\w+\s+"/.test(t)||/(^|\s)1\.\s*[a-hNBRQKO]/.test(t);
+function findLink(t){const m=t.match(/(?:https?:\/\/)?(?:[\w-]+\.)?(?:chess\.com|lichess\.org)\/[^\s"'<>]+/i);return m?(/^http/i.test(m[0])?m[0]:'https://'+m[0]):null}
+async function lichessPgn(u){
+ const seg=new URL(u).pathname.split('/').filter(Boolean);let id=seg[0]==='game'&&seg[1]==='export'?seg[2]:seg[0]==='embed'?(seg[1]==='game'?seg[2]:seg[1]):seg[0];
+ if(!id||!/^[A-Za-z0-9]{8}([A-Za-z0-9]{4})?$/.test(id))throw new Error('That Lichess link is not a game. Open the game itself and copy its address.');
+ const t=await getJ(`https://lichess.org/game/export/${id.slice(0,8)}?clocks=true&evals=false`,{text:true});
+ if(!t)throw new Error('Lichess could not find that game.');return t}
+async function chesscomPgn(u){
+ const url=new URL(u),path=url.pathname;
+ const m=path.match(/\/(live|daily)\/(?:game\/)?(\d+)/)||path.match(/\/game\/()(\d+)/);
+ if(!m)throw new Error(/link\.chess|\/a\//.test(u)?'That is a short link. Open it in your browser first, then copy the full address of the game.':'That chess.com link is not a game. Open the game itself, tap Share, and copy its link.');
+ const type=m[1]||'live',id=m[2],hit=g=>g&&g.url&&g.url.endsWith('/'+id);
+ const month=async(user,y,mo)=>{const j=await getJ(`https://api.chess.com/pub/player/${encodeURIComponent(user.toLowerCase())}/games/${y}/${String(mo).padStart(2,'0')}`);return j&&j.games?j.games.find(hit):null};
+ // 1. Ask chess.com who played and when, then read that one month (works when chess.com allows it from this page).
+ try{const cb=await getJ(`https://www.chess.com/callback/${type}/game/${id}`);const h=cb&&cb.game&&cb.game.pgnHeaders;
+  if(h&&h.White){const ds=new Set();if(cb.game.endTime){const d=new Date(cb.game.endTime*1000);ds.add(d.getUTCFullYear()+'/'+(d.getUTCMonth()+1))}
+   if(h.Date){const [y,mo]=h.Date.split('.');ds.add(+y+'/'+ +mo)}
+   for(const who of[h.White,h.Black])for(const d of ds){const [y,mo]=d.split('/');const g=await month(who,y,mo);if(g)return g.pgn}}}catch{}
+ // 2. Otherwise search a player's monthly archives, newest first.
+ const users=[...new Set([url.searchParams.get('username'),$('#recU').value.trim(),S.user].filter(Boolean))];
+ if(!users.length){$('#recU').focus();throw new Error('Type your chess.com username below (under "recent games"), then tap Analyse again.')}
+ for(const user of users){pMsg(`Looking through ${user}'s games…`,1);
+  const a=await getJ(`https://api.chess.com/pub/player/${encodeURIComponent(user.toLowerCase())}/games/archives`);if(!a||!a.archives)continue;
+  for(const mu of a.archives.slice(-36).reverse()){const j=await getJ(mu);const g=j&&j.games&&j.games.find(hit);if(g)return g.pgn}}
+ throw new Error(`Couldn't find that game in ${users.join(' or ')}'s chess.com games. Check the username below, or copy the PGN from Share.`)}
+async function loadInput(){const v=$('#pgnIn').value.trim();const link=!looksPgn(v)&&findLink(v);if(!link)return tryLoad(v);
+ const b=$('#goB');b.disabled=true;pMsg('Fetching the game…',1);
+ try{const pgn=/lichess\.org/i.test(link)?await lichessPgn(link):await chesscomPgn(link);pMsg('');return tryLoad(pgn)}
+ catch(e){pMsg(e.name==='AbortError'?'The site took too long to answer. Try again.':e.message||'Could not load that link.');return false}finally{b.disabled=false}}
 $('#fab').onclick=openPaste;
 $('#closeP').onclick=()=>$('#pasteS').classList.remove('on');
-$('#goB').onclick=()=>tryLoad($('#pgnIn').value);
-$('#pgnIn').addEventListener('paste',()=>setTimeout(()=>{const v=$('#pgnIn').value;if(/\d\.\s*\S/.test(v))tryLoad(v)},30));
+$('#goB').onclick=loadInput;
+$('#pgnIn').addEventListener('paste',()=>setTimeout(()=>{const v=$('#pgnIn').value;if(/\d\.\s*\S/.test(v)||(!looksPgn(v)&&findLink(v)))loadInput()},30));
 $('#sampleB').onclick=()=>tryLoad(SAMPLE);
+/* recent games */
+let REC=[];
+async function showRecent(){const u=$('#recU').value.trim();const L=$('#recL'),M=$('#recM');if(!u){$('#recU').focus();return}
+ if(!S.user){S.user=u;saveS()}
+ L.innerHTML='';M.textContent='Loading…';REC=[];
+ try{const a=await getJ(`https://api.chess.com/pub/player/${encodeURIComponent(u.toLowerCase())}/games/archives`);
+  if(a&&a.archives&&a.archives.length){for(const mu of a.archives.slice(-2).reverse()){const j=await getJ(mu);const gs=(j&&j.games||[]).filter(g=>g.pgn&&g.rules==='chess').reverse();REC.push(...gs.map(g=>{const w=g.white.username.toLowerCase()===u.toLowerCase();const me=w?g.white:g.black,op=w?g.black:g.white;
+    return{pgn:g.pgn,op:op.username,opR:op.rating,res:me.result==='win'?'Won':/agreed|repetition|stalemate|insufficient|50move|timevsinsufficient/.test(me.result)?'Draw':'Lost',kind:g.time_class,t:g.end_time*1000,src:'chess.com'}}));if(REC.length>=15)break}}
+  else{const t=await getJ(`https://lichess.org/api/games/user/${encodeURIComponent(u)}?max=15&clocks=true&pgnInJson=true`,{text:true,headers:{Accept:'application/x-ndjson'}});
+   if(t)REC=t.split('\n').filter(Boolean).map(l=>JSON.parse(l)).filter(g=>g.pgn&&g.variant==='standard').map(g=>{const w=(g.players.white.user||{}).name?.toLowerCase()===u.toLowerCase();const op=w?g.players.black:g.players.white;
+    return{pgn:g.pgn,op:(op.user||{}).name||'Anonymous',opR:op.rating,res:!g.winner?'Draw':(g.winner==='white')===w?'Won':'Lost',kind:g.speed,t:g.lastMoveAt||g.createdAt,src:'Lichess'}})}
+  REC=REC.slice(0,15);
+  M.textContent=REC.length?`Tap a game to review it (${REC[0].src}).`:`No games found for ${u} on chess.com or Lichess. Check the spelling.`;
+  L.innerHTML=REC.map((g,i)=>`<button class="gc" data-rec="${i}"><span class="o"><b>${g.res} vs ${esc(g.op)}${g.opR?` (${g.opR})`:''}</b><span>${esc(g.kind)} · ${new Date(g.t).toLocaleDateString()}</span></span></button>`).join('')}
+ catch(e){M.textContent=e.name==='AbortError'?'The site took too long to answer. Try again.':e.message}}
+$('#recB').onclick=showRecent;
+$('#recU').addEventListener('keydown',e=>{if(e.key==='Enter')showRecent()});
+$('#recL').onclick=e=>{const b=e.target.closest('[data-rec]');if(b)tryLoad(REC[+b.dataset.rec].pgn)};
 $$('.sheet').forEach(s=>s.addEventListener('click',e=>{if(e.target===s)s.classList.remove('on')}));
 
 /* settings */

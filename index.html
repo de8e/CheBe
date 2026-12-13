@@ -162,6 +162,9 @@ input[type=range]{padding:0;accent-color:var(--acc)}
 .gtitle{display:flex;justify-content:space-between;align-items:center;width:100%;background:var(--card);border:1px solid var(--line);padding:0 12px;margin-bottom:4px;font-weight:700;font-size:15px;gap:8px}
 .gtitle #gName{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .row.tight{margin-top:8px}.row.tight .sec{flex:1}
+.row.rec{flex-wrap:nowrap}.row.rec input{flex:1}.row.rec .sec{flex:0 0 auto}
+#pgnErr.info{color:var(--mute)}
+#recL{margin-top:6px}#recL .gc{cursor:pointer}
 .aibox{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--c-great);border-radius:12px;padding:10px 14px;margin-top:10px;font-size:15px}
 .aibox p{margin:6px 0}
 .plan .km{min-height:52px}
@@ -212,11 +215,15 @@ input[type=range]{padding:0;accent-color:var(--acc)}
  <a href="#progress" data-v="prv"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/><circle cx="12" cy="12" r="6"/><path d="M12 9v3l2 2"/></svg>Progress</a>
 </nav>
 <div class="sheet" id="pasteS"><div role="dialog" aria-labelledby="pasteH">
- <h2 id="pasteH">Paste your game</h2>
- <p class="mute">On chess.com or Lichess, open the game, tap Share, copy the PGN, then tap the box below and choose Paste. The review starts by itself.</p>
- <textarea id="pgnIn" placeholder="[Event &quot;Live Chess&quot;] … 1. e4 e5 2. Nf3 …" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+ <h2 id="pasteH">Load your game</h2>
+ <p class="mute">Paste a <b>game link</b> or the game's PGN. On chess.com, open the game, tap Share and copy the link (the PGN tab works too). On Lichess, copy the page address.</p>
+ <textarea id="pgnIn" placeholder="https://www.chess.com/game/live/…  or  [Event …] 1. e4 e5 …" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
  <div class="err" id="pgnErr"></div>
  <div class="row"><button class="pri" id="goB">Analyse</button><button class="sec" id="sampleB">Try a sample game</button><button class="sec" id="closeP">Cancel</button></div>
+ <span class="lbl" id="recH">Or pick one of your recent games</span>
+ <div class="row tight rec"><input id="recU" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="chess.com or Lichess username" aria-labelledby="recH"><button class="sec" id="recB">Show</button></div>
+ <p class="mute" id="recM"></p>
+ <div class="gl" id="recL"></div>
 </div></div>
 <div class="sheet" id="setS"><div role="dialog" aria-labelledby="setH">
  <h2 id="setH">Settings</h2>
